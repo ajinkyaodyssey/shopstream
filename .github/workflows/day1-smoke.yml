@@ -37,7 +37,14 @@ jobs:
           npx --yes newman run postman/inventory.postman_collection.json \
             -e postman/inventory.postman_environment.json \
             --env-var baseUrl=http://localhost:8001
-
+        
+      - name: Auth tests for order-service
+        run: |
+          pip install -r services/order-service/requirements.txt -r tests/requirements.txt
+          (cd services/order-service && nohup uvicorn app.main:app --port 8002 > ../../order.log 2>&1 &)
+          for i in $(seq 1 20); do curl -fs localhost:8002/health && break; sleep 1; done
+          pytest tests/test_order_auth.py -v
+      
       - name: Show API log on failure
         if: failure()
         run: cat api.log
