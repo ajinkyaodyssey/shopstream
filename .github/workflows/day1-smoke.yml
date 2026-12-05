@@ -37,6 +37,11 @@ jobs:
           npx --yes newman run postman/inventory.postman_collection.json \
             -e postman/inventory.postman_environment.json \
             --env-var baseUrl=http://localhost:8001
+
+      - name: Inventory API design tests
+        run: |
+          pip install -r tests/requirements.txt
+          pytest tests/test_inventory_create.py tests/test_inventory_list.py -v
         
       - name: Auth tests for order-service
         run: |
