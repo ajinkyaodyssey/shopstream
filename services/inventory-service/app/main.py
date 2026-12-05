@@ -3,7 +3,7 @@ import os
 from typing import Optional  # Used for fields that can have None values
 
 import psycopg  # PostgreSQL database connection library
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel, Field  # Used for request data validation
 
 # Get DB URL from environment; use local PostgreSQL URL if not provided
@@ -12,6 +12,10 @@ DATABASE_URL = os.getenv(
 )
 
 COLUMNS = "id, name, price, stock"  # Columns we need from products table
+
+# Allowed sort fields -> real column names. User text is NEVER put into SQL
+# directly; we only look it up in this dict.
+SORT_COLUMNS = {"id": "id", "name": "name", "price": "price", "stock": "stock"}
 
 app = FastAPI(title="Inventory Service")  # Create FastAPI application
 
@@ -45,12 +49,39 @@ def health():
 
 
 @app.get("/products")
-def list_products():
-    # Open database connection and cursor
-    with get_conn() as conn, conn.cursor() as cur:
-        cur.execute(f"SELECT {COLUMNS} FROM products ORDER BY id")  # Fetch all products
-        return [to_product(r) for r in cur.fetchall()]  # Convert rows into dictionaries
+def list_products(
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    sort: str = Query("id"),
+    min_price: Optional[float] = Query(None, ge=0),
+):
+    descending = sort.startswith("-")
 
+    column = SORT_COLUMNS.get(sort.lstrip("-"))
+
+    if column is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid sort field"
+        )
+
+    direction = "DESC" if descending else "ASC"
+
+    where = "WHERE price >= %s" if min_price is not None else ""
+
+    params = (
+        [min_price] if min_price is not None else []
+    ) + [limit, offset]
+
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(
+            f"SELECT {COLUMNS} FROM products {where} "
+            f"ORDER BY {column} {direction}, id ASC LIMIT %s OFFSET %s",
+            params,
+        )
+
+        return [to_product(r) for r in cur.fetchall()]
+        
 
 @app.get("/products/{product_id}")
 def get_product(product_id: int):
