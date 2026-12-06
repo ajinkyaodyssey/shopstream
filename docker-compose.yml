@@ -16,5 +16,23 @@ services:
       timeout: 3s
       retries: 10
 
+  orders-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: orders
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./services/order-service/db/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - orders-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop -d orders"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   inventory-data:
+  orders-data:
